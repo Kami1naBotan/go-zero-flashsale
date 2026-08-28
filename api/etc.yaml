@@ -1,0 +1,43 @@
+Name: flashsale-api
+Host: 0.0.0.0
+Port: 8081
+
+UserRpc:
+  Timeout: 2000
+  Etcd:
+    Hosts:
+      - 127.0.0.1:2379
+    Key: user.rpc
+
+ProductRpc:
+  Timeout: 2000
+  Etcd:
+    Hosts:
+      - 127.0.0.1:2379
+    Key: product.rpc
+
+FlashSaleRpc:
+  Timeout: 2000
+  Etcd:
+    Hosts:
+      - 127.0.0.1:2379
+    Key: flashsale.rpc
+
+Stability:
+  FlashSaleMaxInflight: 128
+  FlashSaleRPCTimeout: 2s
+  BreakerFailures: 5
+  BreakerOpenFor: 5s
+
+Auth:
+  AdminSecret: change-me-admin-jwt-secret-with-32-plus-characters
+  UserSecret: change-me-user-jwt-secret-with-32-plus-characters
+  ExpireSeconds: 3600
+
+CORSAllowedOrigins:
+  - http://localhost:8080
+
+Payment:
+  CallbackSecret: change-me-payment-callback-secret-with-32-plus-characters
+  CallbackMaxSkewSeconds: 300
+  EnableMock: false

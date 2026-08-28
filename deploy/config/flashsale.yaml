@@ -1,0 +1,35 @@
+Name: flashsale.rpc
+ListenOn: 0.0.0.0:9003
+Etcd:
+  Hosts: [etcd:2379]
+  Key: flashsale.rpc
+DatabaseDSN: flashsale:change-me-db-password@tcp(mysql:3306)/flashsale?
+  charset=utf8mb4&parseTime=true&loc=Local&timeout=3s&readTimeout=3s&writeTimeout=3s
+CacheRedis:
+  Addr: redis:6379
+  Password: ""
+  DB: 0
+  DialTimeout: 2s
+  ReadTimeout: 500ms
+  WriteTimeout: 500ms
+  PoolTimeout: 1s
+  PoolSize: 64
+RabbitMQ:
+  URL: amqp://flashsale:change-me-rabbitmq-password@rabbitmq:5672/flashsale
+  Exchange: flashsale.order
+  Queue: flashsale.order
+  RoutingKey: order
+Kafka:
+  Brokers: [kafka:29092]
+  Topic: flashsale.domain.events
+  ClientID: flashsale-rpc
+ResultTTL: 30m
+AdmissionTTL: 24h
+AdmissionRebuild:
+  LockTTL: 3s
+  WaitTimeout: 800ms
+  PollInterval: 25ms
+  ReconcileEvery: 10s
+FaultInjection:
+  Enabled: false
+  Prefix: "flashsale:fault:"

@@ -1,0 +1,40 @@
+syntax = "proto3";
+package seckill;
+option go_package = "flashsale/services/seckill/rpc/pb;seckillpb";
+service SeckillService {
+  rpc List(SeckillListRequest) returns (SeckillListResponse);
+  rpc Products(ProductOptionsRequest) returns (ProductOptionsResponse);
+  rpc Add(SeckillAddRequest) returns (CommonResponse);
+  rpc Delete(SeckillDeleteRequest) returns (CommonResponse);
+  rpc Get(SeckillGetRequest) returns (SeckillGetResponse);
+  rpc Update(SeckillUpdateRequest) returns (CommonResponse);
+  rpc FrontList(FrontSeckillListRequest) returns (FrontSeckillListResponse);
+  rpc FrontDetail(SeckillGetRequest) returns (FrontSeckillDetailResponse);
+  rpc SubmitOrder(SubmitOrderRequest) returns (SubmitOrderResponse);
+  rpc GetOrderResult(OrderResultRequest) returns (OrderResultResponse);
+  rpc CreatePayment(CreatePaymentRequest) returns (PaymentResponse);
+  rpc PaymentCallback(PaymentCallbackRequest) returns (CommonResponse);
+}
+message CommonResponse { int32 code = 1; string msg = 2; }
+message ProductOption { int32 id = 1; string pname = 2; }
+message ProductOptionsRequest {}
+message ProductOptionsResponse { int32 code = 1; string msg = 2; repeated ProductOption products = 3; }
+message SeckillListRequest { int32 current_page = 1; int32 page_size = 2; }
+message Seckill { int32 id = 1; string name = 2; float price = 3; int32 num = 4; int32 pid = 5; string pname = 6; string start_time = 7; string end_time = 8; string create_time = 9; string pic = 10; float p_price = 11; string pdesc = 12; string unit = 13; }
+message SeckillListResponse { int32 code = 1; string msg = 2; repeated Seckill seckills = 3; int32 total = 4; int32 current = 5; int32 page_size = 6; }
+message SeckillAddRequest { string name = 1; float price = 2; int32 num = 3; int32 pid = 4; string start_time = 5; string end_time = 6; }
+message SeckillDeleteRequest { int32 id = 1; }
+message SeckillGetRequest { int32 id = 1; }
+message SeckillGetResponse { int32 code = 1; string msg = 2; Seckill seckill = 3; repeated ProductOption products_no = 4; }
+message SeckillUpdateRequest { int32 id = 1; string name = 2; float price = 3; int32 num = 4; int32 pid = 5; string start_time = 6; string end_time = 7; }
+message FrontSeckillListRequest { int32 current_page = 1; int32 page_size = 2; }
+message FrontSeckillListResponse { int32 code = 1; string msg = 2; repeated Seckill seckill_list = 3; int32 current = 4; int32 page_size = 5; int32 total_page = 6; }
+message FrontSeckillDetailResponse { int32 code = 1; string msg = 2; Seckill seckill = 3; }
+message SubmitOrderRequest { int32 id = 1; string front_user_email = 2; string request_id = 3; }
+message SubmitOrderResponse { int32 code = 1; string msg = 2; }
+message OrderResultRequest { string front_user_email = 1; int32 seckill_id = 2; }
+message OrderResultResponse { int32 code = 1; string msg = 2; string order_id = 3; string status = 4; }
+
+message CreatePaymentRequest { string order_id = 1; string front_user_email = 2; }
+message PaymentResponse { int32 code = 1; string msg = 2; string payment_id = 3; string status = 4; }
+message PaymentCallbackRequest { string payment_id = 1; string provider_trade_id = 2; }

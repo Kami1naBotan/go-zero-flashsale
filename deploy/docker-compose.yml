@@ -1,0 +1,278 @@
+name: flashsale
+
+x-log-options: &log-options
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-go-app: &go-app
+  restart: unless-stopped
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  environment:
+    TZ: ${APP_TZ:-Asia/Tokyo}
+  logging: *log-options
+
+services:
+  etcd:
+    image: gcr.io/etcd-development/etcd:v3.7.1
+    restart: unless-stopped
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd0
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-cluster=etcd0=http://etcd:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=flashsale-etcd
+      - --data-dir=/etcd-data
+    ports:
+      - "${ETCD_PORT:-2379}:2379"
+    volumes:
+      - etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *log-options
+
+  mysql:
+    image: mysql:8.4.11
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root-password}
+      MYSQL_DATABASE: flashsale
+      MYSQL_USER: ${MYSQL_USER:-flashsale}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-db-password}
+      TZ: ${APP_TZ:-Asia/Tokyo}
+    command: ["--default-time-zone=+09:00"]
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *log-options
+
+  redis:
+    image: redis:8.8.1
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    ports:
+      - "${REDIS_PORT:-16379}:6379"
+    volumes:
+      - redis-data:/data
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes --appendfsync everysec
+        fi
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping 2>/dev/null | grep -q PONG; else redis-cli ping | grep -q PONG; fi"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *log-options
+
+  rabbitmq:
+    image: rabbitmq:4.3.5-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-flashsale}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-change-me-rabbitmq-password}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-flashsale}
+      TZ: ${APP_TZ:-Asia/Tokyo}
+    ports:
+      - "${RABBITMQ_PORT:-5673}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    logging: *log-options
+
+  kafka:
+    image: apache/kafka:4.3.1
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 3
+      TZ: ${APP_TZ:-Asia/Tokyo}
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: *log-options
+
+  kafka-init:
+    image: apache/kafka:4.3.1
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-flashsale.domain.events}
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
+    entrypoint:
+      - /bin/sh
+      - -c
+    command:
+      - |
+        set -eu
+
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:29092 \
+          --create \
+          --if-not-exists \
+          --topic "$${KAFKA_TOPIC}" \
+          --partitions "$${KAFKA_TOPIC_PARTITIONS}" \
+          --replication-factor 1
+
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:29092 \
+          --describe \
+          --topic "$${KAFKA_TOPIC}"
+
+  user-rpc:
+    <<: *go-app
+    environment:
+      TZ: ${APP_TZ:-Asia/Tokyo}
+      ETCD_HOSTS: etcd:2379
+      MYSQL_DSN: ${MYSQL_USER:-flashsale}:${MYSQL_PASSWORD:-change-me-db-password}@tcp(mysql:3306)/flashsale?charset=utf8mb4&parseTime=true&loc=Local&timeout=3s&readTimeout=3s&writeTimeout=3s
+      REDIS_ADDR: ${REDIS_ADDR_DOCKER:-redis:6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      MAIL_MODE: ${MAIL_MODE:-log}
+      SMTP_HOST: ${SMTP_HOST:-smtp.qq.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAIL_EXPOSE_CODE: ${MAIL_EXPOSE_CODE:-false}
+    command: ["/app/bin/user-rpc", "-f", "/app/config/user.yaml"]
+    depends_on:
+      etcd: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  product-rpc:
+    <<: *go-app
+    environment:
+      TZ: ${APP_TZ:-Asia/Tokyo}
+      ETCD_HOSTS: etcd:2379
+      MYSQL_DSN: ${MYSQL_USER:-flashsale}:${MYSQL_PASSWORD:-change-me-db-password}@tcp(mysql:3306)/flashsale?charset=utf8mb4&parseTime=true&loc=Local&timeout=3s&readTimeout=3s&writeTimeout=3s
+      REDIS_ADDR: ${REDIS_ADDR_DOCKER:-redis:6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command: ["/app/bin/product-rpc", "-f", "/app/config/product.yaml"]
+    depends_on:
+      etcd: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+      redis: {condition: service_started}
+
+  flashsale-rpc:
+    <<: *go-app
+    environment:
+      TZ: ${APP_TZ:-Asia/Tokyo}
+      ETCD_HOSTS: etcd:2379
+      MYSQL_DSN: ${MYSQL_USER:-flashsale}:${MYSQL_PASSWORD:-change-me-db-password}@tcp(mysql:3306)/flashsale?charset=utf8mb4&parseTime=true&loc=Local&timeout=3s&readTimeout=3s&writeTimeout=3s
+      REDIS_ADDR: ${REDIS_ADDR_DOCKER:-redis:6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-flashsale}:${RABBITMQ_PASSWORD:-change-me-rabbitmq-password}@rabbitmq:5672/${RABBITMQ_VHOST:-flashsale}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-flashsale.domain.events}
+      FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-false}
+      FAULT_INJECTION_PREFIX: ${FAULT_INJECTION_PREFIX:-flashsale:fault:}
+    command: ["/app/bin/flashsale-rpc", "-f", "/app/config/flashsale.yaml"]
+    depends_on:
+      etcd: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+
+  api:
+    <<: *go-app
+    environment:
+      TZ: ${APP_TZ:-Asia/Tokyo}
+      ETCD_HOSTS: etcd:2379
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-change-me-admin-jwt-secret-with-32-plus-characters}
+      USER_JWT_SECRET: ${USER_JWT_SECRET:-change-me-user-jwt-secret-with-32-plus-characters}
+      JWT_EXPIRE_SECONDS: ${JWT_EXPIRE_SECONDS:-3600}
+      PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-change-me-payment-callback-secret-with-32-plus-characters}
+      PAYMENT_CALLBACK_MAX_SKEW_SECONDS: ${PAYMENT_CALLBACK_MAX_SKEW_SECONDS:-300}
+      PAYMENT_ENABLE_MOCK: ${PAYMENT_ENABLE_MOCK:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+    command: ["/app/bin/flashsale-api", "-f", "/app/config/api.yaml"]
+    ports:
+      - "${API_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "/app/bin/flashsale-api", "-health-check"]
+      interval: 10s
+      timeout: 6s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      etcd: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+      user-rpc: {condition: service_started}
+      product-rpc: {condition: service_started}
+      flashsale-rpc: {condition: service_started}
+
+  web:
+    restart: unless-stopped
+    build:
+      context: ../web/app
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/ >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      api: {condition: service_healthy}
+    logging: *log-options
+
+volumes:
+  etcd-data:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  kafka-data:

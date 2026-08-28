@@ -1,0 +1,19 @@
+syntax = "proto3";
+package product;
+option go_package = "flashsale/services/product/rpc/pb;productpb";
+service ProductService {
+  rpc List(ProductListRequest) returns (ProductListResponse);
+  rpc Add(ProductAddRequest) returns (CommonResponse);
+  rpc Delete(ProductDeleteRequest) returns (CommonResponse);
+  rpc Get(ProductGetRequest) returns (ProductGetResponse);
+  rpc Update(ProductUpdateRequest) returns (CommonResponse);
+}
+message CommonResponse { int32 code = 1; string msg = 2; }
+message ProductListRequest { int32 current_page = 1; int32 page_size = 2; }
+message Product { int32 id = 1; string name = 2; float price = 3; int32 num = 4; string unit = 5; string pic = 6; string desc = 7; string create_time = 8; }
+message ProductListResponse { int32 code = 1; string msg = 2; repeated Product products = 3; int32 total = 4; int32 current = 5; int32 page_size = 6; }
+message ProductAddRequest { string name = 1; float price = 2; int32 num = 3; string unit = 4; string pic = 5; string desc = 6; }
+message ProductDeleteRequest { int32 id = 1; }
+message ProductGetRequest { int32 id = 1; }
+message ProductGetResponse { int32 code = 1; string msg = 2; Product product = 3; }
+message ProductUpdateRequest { int32 id = 1; string name = 2; float price = 3; int32 num = 4; string unit = 5; string pic = 6; string desc = 7; }

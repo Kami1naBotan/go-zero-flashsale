@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.0'
+          cache: true
+      - name: Download modules
+        run: go mod download
+      - name: Verify gofmt
+        shell: bash
+        run: |
+          files=$(gofmt -l $(find . -name '*.go' -not -path './web/*'))
+          test -z "$files" || { echo "$files"; exit 1; }
+      - name: Unit tests
+        run: go test ./...
+      - name: Race tests
+        run: go test -race ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build services
+        run: make build
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.13.0 --activate
+      - name: Install dependencies
+        working-directory: web/app
+        run: pnpm install --no-frozen-lockfile
+      - name: Build frontend
+        working-directory: web/app
+        run: pnpm build
+
+  repository-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile Python test utilities
+        run: python -m compileall -q tests
+      - name: Validate Docker Compose
+        run: docker compose -f deploy/docker-compose.yml config >/dev/null
+      - name: Reject tracked local artifacts
+        shell: bash
+        run: |
+          test ! -e .env
+          test ! -d .idea
+          test ! -d web/app/node_modules
+          ! grep -RniE 'lesson[ _-]*[0-9]{1,2}' --exclude-dir=.git .

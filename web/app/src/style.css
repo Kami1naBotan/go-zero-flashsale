@@ -1,0 +1,37 @@
+:root {
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: #172033;
+    background: #f4f6fb;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input { font: inherit; }
+button { border: 0; border-radius: 10px; padding: 10px 14px; background: #234bd7; color: white; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.secondary { background: #e7ebf8; color: #233052; }
+.shell { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 34px 0 60px; }
+.hero { display: flex; justify-content: space-between; gap: 20px; align-items: start; margin-bottom: 22px; }
+.hero h1 { font-size: clamp(38px, 7vw, 74px); margin: 0; letter-spacing: -4px; }
+.hero p { margin: 8px 0 0; color: #5d6880; }
+.eyebrow { font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; }
+.status { border-radius: 999px; padding: 8px 12px; background: #e7ebf8; white-space: nowrap; }
+.status.ready { background: #dff7e7; color: #176b36; }
+.status.not-ready { background: #fee6e4; color: #a02e27; }
+.card { background: white; border: 1px solid #e4e8f2; border-radius: 18px; padding: 22px; margin-bottom: 18px; box-shadow: 0 10px
+30px rgb(36 54 96 / 6%); }
+.grid.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+label { display: grid; gap: 6px; margin: 10px 0; color: #59647b; }
+input { width: 100%; border: 1px solid #d9deea; border-radius: 10px; padding: 10px 12px; background: white; color: #172033; }
+.actions, .section-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.section-head { justify-content: space-between; }
+.items { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.item { border: 1px solid #e3e7f0; border-radius: 14px; padding: 16px; display: grid; gap: 8px; }
+.item h3, h2 { margin: 0; }
+.item strong { font-size: 24px; }
+.item span, .muted { color: #6b758b; }
+dl { display: grid; grid-template-columns: 90px 1fr; gap: 8px 14px; }
+dt { color: #778197; } dd { margin: 0; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; margin-top: 14px; }
+th, td { text-align: left; padding: 11px; border-bottom: 1px solid #eceff5; }
+.console pre { overflow: auto; min-height: 70px; background: #11182a; color: #d9e3ff; padding: 16px; border-radius: 12px; }
+@media (max-width: 760px) { .grid.two { grid-template-columns: 1fr; } .hero { flex-direction: column; } }

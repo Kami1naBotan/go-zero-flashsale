@@ -1,0 +1,20 @@
+Name: user.rpc
+ListenOn: 0.0.0.0:9001
+Etcd:
+  Hosts:
+    - 127.0.0.1:2379
+  Key: user.rpc
+DatabaseDSN: flashsale:change-me-db-password@tcp(127.0.0.1:3306)/flashsale?charset=utf8mb4&parseTime=true&loc=Asia%2FTokyo
+CacheRedis:
+  Addr: 127.0.0.1:16379
+  Password: ""
+  DB: 0
+Mail:
+  Mode: log
+  Host: smtp.qq.com
+  Port: 587
+  Username: ""
+  Password: ""
+  From: ""
+  Subject: FlashSale email verification
+  ExposeCode: false

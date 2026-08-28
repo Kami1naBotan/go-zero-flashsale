@@ -1,0 +1,23 @@
+Name: product.rpc
+ListenOn: 0.0.0.0:9002
+Etcd:
+  Hosts:
+    - 127.0.0.1:2379
+  Key: product.rpc
+DatabaseDSN: flashsale:change-me-db-password@tcp(127.0.0.1:3306)/flashsale?charset=utf8mb4&parseTime=true&loc=Asia%2FTokyo
+
+CacheRedis:
+  Addr: 127.0.0.1:16379
+  Password: ""
+  DB: 0
+  DialTimeout: 2s
+  ReadTimeout: 500ms
+  WriteTimeout: 500ms
+  PoolTimeout: 1s
+  PoolSize: 32
+
+Cache:
+  ProductTTL: 5m
+  NegativeTTL: 30s
+  RebuildLockTTL: 3s
+  WaitTimeout: 300ms
